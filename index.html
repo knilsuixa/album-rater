@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Album rater">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Album rater</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Inter:wght@400;600&display=swap">
+<style>
+/* layout: one column, sticky score "record label" on top of the criteria */
+:root{--sm:0;--h:0;--bg:#121212;--fg:#f2f2f2;--mute:#b8b8b8;--panel:#1d1d1d;--line:#383838;--accent:hsl(var(--h) calc(75% * var(--sm)) 62%);--on:#111;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:18px}
+h1{font:800 2rem/1.1 "Bricolage Grotesque",system-ui,sans-serif;margin:0}
+input[type=number],select{width:100%;font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+.score{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;gap:16px;align-items:center}
+.disc{flex:none;width:96px;height:96px;border-radius:50%;background:repeating-radial-gradient(circle,#15151b 0 2px,#2b2b36 3px 4px);display:grid;place-items:center}
+.disc b{width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--on);display:grid;place-items:center;font:800 1.4rem "Bricolage Grotesque",sans-serif;font-variant-numeric:tabular-nums}
+.score>div:last-child{min-width:0}
+#stars{font-size:1.3rem;color:var(--accent);letter-spacing:2px}
+#verdict{font-weight:600}
+.row label{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.row small{display:block;color:var(--mute)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:600 15px Inter,sans-serif;padding:11px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--on);cursor:pointer}
+button.alt{background:none;color:var(--accent)}
+h2{font:800 1.3rem "Bricolage Grotesque",system-ui,sans-serif;margin:0}
+#chart{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#chart li{display:flex;gap:12px;background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:8px 10px}
+#chart li.on{border-color:var(--accent)}
+#chart small{display:block;color:var(--mute)}
+.st{flex:none;width:6em;color:var(--mute)}
+:root{--star:#805300}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--star:#ffd166}}
+:root[data-theme="dark"]{--star:#ffd166}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* gradients follow the rating hue; chart rows use their own --c */
+html{background:var(--bg)}
+body{min-height:100%;background:linear-gradient(170deg,hsl(var(--h) calc(80% * var(--sm)) 50% / .3),transparent 45%,hsl(var(--h) calc(80% * var(--sm)) 50% / .18)),var(--bg)}
+#chart li{background:linear-gradient(100deg,hsl(var(--c) 85% 55% / .45),var(--panel) 75%),var(--panel)}
+.disc{position:relative}
+.disc::after{content:"";position:absolute;inset:7px;border-radius:50%;border:3px solid transparent;border-top-color:#fff9}
+</style>
+<style>body{margin:0}html,body{min-height:100%}</style>
+</head>
+<body>
+<main>
+<h1>Album rater</h1>
+<div class="score" aria-live="polite"><div class="disc"><b id="num">5.0</b></div><div><div id="stars"></div><div id="verdict"></div><small id="blurb"></small></div></div>
+<div id="rows"></div>
+<button id="reset" class="alt">Start over</button>
+<h2>Rating chart</h2>
+<ul id="chart"></ul>
+</main>
+<script>
+const Q=[['songs','How are the songs?',['Amazing','Great','Good','Okay','Weak','Bad']],
+['replay','Will you play it again?',['On repeat','Often','Sometimes','Maybe once','Unlikely','Never']],
+['feel','How much did it hit you?',['Loved it','A lot','Quite a bit','A little','Barely','Not at all']],
+['skips','Any skips?',['None','One','A couple','Several','Most of it']]];
+const V=[10,8.5,7,5,3,1];
+const W={songs:1,replay:1,feel:1,skips:.5};
+const T=[[9,'9 to 10',5,'All-time favorite','A record you will carry for years. Hardly anything you would change.'],
+[8,'8 to 8.9',4,'Great','Easy to recommend. Strong songs that keep pulling you back.'],
+[7,'7 to 7.9',3.5,'Really good','Plenty to love, with a few moments that fall short.'],
+[6,'6 to 6.9',3,'Solid','Worth a listen, though it has weak spots.'],
+[4.5,'4.5 to 5.9',2.5,'Mixed','Some good ideas, but it does not fully land.'],
+[3,'3 to 4.4',2,'Weak','A moment or two works. Most of it does not.'],
+[0,'Under 3',1,'Skip it','Not for you, at least not right now.']];
+const H={skips:'The tiebreaker: tracks you would jump past. It counts half as much as the others.',
+songs:'The quality of the music itself: melodies, lyrics and performances.',
+replay:'Whether you want to go back to it after the first listen.',
+feel:'The emotional effect: did it move you, energize you or stay in your head?'};
+const stars=n=>'★'.repeat(Math.floor(n))+(n%1?'½':'')+'☆'.repeat(5-Math.ceil(n));
+const $=id=>document.getElementById(id);
+$('rows').style.cssText='display:grid;gap:14px';
+$('rows').innerHTML=Q.map(([k,q,o])=>`<div class="row"><label for="${k}">${q}</label><small>${H[k]}</small><select id="${k}"><option value="">Choose one</option>${o.map((t,i)=>`<option value="${k==='skips'?[10,8,6,3,1][i]:V[i]}">${t}</option>`).join('')}</select></div>`).join('');
+let last=null;
+function calc(){
+ const a=Q.map(([k])=>$(k).value),done=a.every(Boolean);
+ const score=done?Q.reduce((x,[k],j)=>x+a[j]*W[k],0)/3.5:0;
+ document.documentElement.style.setProperty('--h',done?Math.round(score*13):0);
+ document.documentElement.style.setProperty('--sm',done?1:0);
+ $('num').textContent=done?score.toFixed(1):'?';
+ const i=done?T.findIndex(t=>+score.toFixed(1)>=t[0]):-1;
+ $('stars').textContent=done?stars(T[i][2]):'';
+ $('verdict').textContent=done?T[i][3]:'Answer four questions';
+ $('blurb').textContent=done?T[i][4]:'';
+ if(done&&score!==last&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+  document.querySelector('.disc').animate([{transform:'rotate(0)'},{transform:'rotate(1080deg)'}],{duration:1400,easing:'cubic-bezier(.2,.7,.2,1)'});
+ last=done?score:null;
+ [...$('chart').children].forEach((el,j)=>el.classList.toggle('on',j===i));
+}
+$('chart').innerHTML=T.map((t,i)=>`<li style="--c:${[130,105,85,62,42,22,4][i]}"><span class="st">${stars(t[2])}</span><span><b>${t[3]}</b> (${t[1]})<small>${t[4]}</small></span></li>`).join('');
+document.addEventListener('input',calc);
+$('reset').onclick=()=>{for(const [k] of Q)$(k).value='';calc()};
+calc();
+</script>
+
+</body>
+</html>
